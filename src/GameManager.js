@@ -29,7 +29,11 @@ export class GameManager {
         this.bombHits = 0;            // Total bomb hits during round
         this.bombHitsInCycle = 0;     // 0 = full, 1 = half heart, 2 = empty -> cooldown -> reset 0
         this.heartCrackLevel = 0;     // Mirrors bombHitsInCycle: 0 = full, 1 = half, 2 = empty
-        this.speedFactor = 1.9;
+        this.cooldownsTriggered = 0;  // Strict cap: max 2 #cooldown-modal appearances per round
+        this.cd1UnlockTime = 62.0;    // Randomized per round in [50s, 74s] remaining
+        this.cd2UnlockTime = 21.0;    // Randomized per round in [14s, 28s] remaining (>= 25s gap)
+        this.randomizeCooldownWindows();
+        this.speedFactor = 2.5;
         this.speedPercent = 0;        // 0 to 100% for Speed bar
 
         // End Game & Cool-Down States
@@ -393,6 +397,10 @@ export class GameManager {
         if (this.moleSpawner && this.moleSpawner.isHoleInThrowBounds && hole && !this.moleSpawner.isHoleInThrowBounds(hole)) {
             return;
         }
+        // Play cartoon pitch-shifted "Mazaaq tha! Hehehe!" voiceover every time a character executes a throw
+        if (this.audioManager && this.audioManager.playMazaaqThrowVoice) {
+            this.audioManager.playMazaaqThrowVoice(this.config.THROW_VOICE_RATE || 1.68);
+        }
         // Release cleanly from character's front throwing hand position over hole rim
         const startX = hole ? (hole.screenX - hole.radiusX * 0.56) : (this.config.VIEWPORT_WIDTH * 0.5);
         const startY = hole ? (hole.screenY - hole.radiusY * 0.45) : (this.config.VIEWPORT_HEIGHT * 0.45);
@@ -421,6 +429,29 @@ export class GameManager {
         return idx;
     }
 
+    randomizeCooldownWindows() {
+        const cd1Min = this.config.CD1_UNLOCK_MIN ?? 50.0;
+        const cd1Max = this.config.CD1_UNLOCK_MAX ?? 74.0;
+        const cd2Min = this.config.CD2_UNLOCK_MIN ?? 14.0;
+        const cd2MaxCfg = this.config.CD2_UNLOCK_MAX ?? 28.0;
+        const minGap = this.config.CD_MIN_GAP_SEC ?? 25.0;
+
+        const cd1 = cd1Min + Math.random() * Math.max(0, cd1Max - cd1Min);
+        const cd2Max = Math.max(cd2Min, Math.min(cd2MaxCfg, cd1 - minGap));
+        const cd2 = cd2Min + Math.random() * Math.max(0, cd2Max - cd2Min);
+
+        this.cd1UnlockTime = Number(cd1.toFixed(2));
+        this.cd2UnlockTime = Number(cd2.toFixed(2));
+    }
+
+    isCooldownWindowUnlocked() {
+        const maxCooldowns = (this.config.MAX_COOLDOWNS_PER_GAME !== undefined) ? this.config.MAX_COOLDOWNS_PER_GAME : 2;
+        if (this.cooldownsTriggered >= maxCooldowns) return false;
+        if (this.cooldownsTriggered === 0) return this.gameTimeRemaining <= this.cd1UnlockTime;
+        if (this.cooldownsTriggered === 1) return this.gameTimeRemaining <= this.cd2UnlockTime;
+        return false;
+    }
+
     handleBombHit(result) {
         this.bombHits++;
 
@@ -431,10 +462,10 @@ export class GameManager {
             try { navigator.vibrate([80, 40, 80]); } catch (e) {}
         }
 
-        const safeCutoff = (this.totalDuration || 90.0) - (this.config.SAFE_PHASE_DURATION ?? 6.0); // > 84s = first 6s safe phase
+        const safeCutoff = (this.totalDuration || 90.0) - (this.config.SAFE_PHASE_DURATION ?? 12.0); // > 78s = first 12s safe phase
         const isSafePhase = this.gameTimeRemaining > safeCutoff;
 
-        // Safe Phase (first 6s, timeRemaining > 84): warning explosion & red retreat only!
+        // Safe Phase (first 12s, timeRemaining > 78): warning explosion & red retreat only!
         // Heart stays full (bombHitsInCycle = 0), no cooldown modal, and no time penalty.
         if (isSafePhase) {
             this.dispatchUIEvent('bombhit', {
@@ -442,13 +473,49 @@ export class GameManager {
                 bombHitsInCycle: this.bombHitsInCycle,
                 heartCrackLevel: this.heartCrackLevel,
                 safePhase: true,
+                cooldownsTriggered: this.cooldownsTriggered,
+                cd1UnlockTime: this.cd1UnlockTime,
+                cd2UnlockTime: this.cd2UnlockTime,
                 suppressFlash: false,
                 timeRemaining: this.gameTimeRemaining
             });
             return;
         }
 
-        // Active Phase (timeRemaining <= 84): 2-Hit Heart Cycle (Full -> Half -> Empty -> Cooldown)
+        // Cooldown Lockout / Cap Phase:
+        // Occurs while waiting for CD1 (timeRemaining > cd1UnlockTime), in mid-round lockout after CD1
+        // (cooldownsTriggered === 1 && timeRemaining > cd2UnlockTime), or once both cooldowns are used.
+        // Keeps heart at Full, never opens #cooldown-modal, explodes & flashes red, and applies direct -3s penalty.
+        const maxCooldowns = (this.config.MAX_COOLDOWNS_PER_GAME !== undefined) ? this.config.MAX_COOLDOWNS_PER_GAME : 2;
+        if (!this.isCooldownWindowUnlocked()) {
+            this.bombHitsInCycle = 0;
+            this.heartCrackLevel = 0;
+            this.dispatchUIEvent('bombhit', {
+                bombHits: this.bombHits,
+                bombHitsInCycle: 0,
+                heartCrackLevel: 0,
+                safePhase: false,
+                cooldownLockedOut: true,
+                cooldownCapped: this.cooldownsTriggered >= maxCooldowns,
+                cooldownsTriggered: this.cooldownsTriggered,
+                cd1UnlockTime: this.cd1UnlockTime,
+                cd2UnlockTime: this.cd2UnlockTime,
+                suppressFlash: false,
+                timeRemaining: this.gameTimeRemaining
+            });
+            const directPenalty = this.config.COOLDOWN_PENALTY_FULL || 3.0;
+            this.deductTimePenalty(directPenalty);
+            if (this.gameTimeRemaining <= 0) {
+                this.gameTimeRemaining = 0;
+                this.pendingCoolDown = false;
+                this.pendingCoolDownTimer = 0;
+                this.triggerLoseSequence();
+            }
+            return;
+        }
+
+        // Unlocked Cooldown Window (CD1: timeRemaining <= cd1UnlockTime; CD2: timeRemaining <= cd2UnlockTime):
+        // 2-Hit Heart Cycle (Full -> Half -> Empty -> Red reveal ~0.32s -> Cooldown)
         this.bombHitsInCycle = Math.min(2, this.bombHitsInCycle + 1);
         this.heartCrackLevel = this.bombHitsInCycle;
 
@@ -457,12 +524,15 @@ export class GameManager {
             bombHitsInCycle: this.bombHitsInCycle,
             heartCrackLevel: this.heartCrackLevel,
             safePhase: false,
+            cooldownsTriggered: this.cooldownsTriggered,
+            cd1UnlockTime: this.cd1UnlockTime,
+            cd2UnlockTime: this.cd2UnlockTime,
             suppressFlash: false,
             timeRemaining: this.gameTimeRemaining
         });
 
         // On 2nd bomb hit in cycle (heart drops to 0), transform to furious red & paint on canvas FIRST,
-        // then wait 0.32s (0.28s-0.35s) + >=2 painted frames before opening #cooldown-modal!
+        // then wait ~0.32s + >=2 painted frames before opening #cooldown-modal!
         if (this.bombHitsInCycle >= 2) {
             if (result && result.hole && result.hole.mole) {
                 result.hole.mole.triggered = true;
@@ -495,6 +565,10 @@ export class GameManager {
     }
 
     triggerCoolDown() {
+        const maxCooldowns = (this.config.MAX_COOLDOWNS_PER_GAME !== undefined) ? this.config.MAX_COOLDOWNS_PER_GAME : 2;
+        if (this.cooldownsTriggered >= maxCooldowns) return;
+
+        this.cooldownsTriggered++;
         this.cooldownActive = true;
         this.cooldownTimer = this.config.COOLDOWN_AUTO_DURATION || 3.0;
 
@@ -509,7 +583,8 @@ export class GameManager {
             reflection: reflectionLine,
             fact: '',
             duration: this.cooldownTimer,
-            rotationIndex: idx
+            rotationIndex: idx,
+            cooldownsTriggered: this.cooldownsTriggered
         });
     }
 
@@ -522,6 +597,15 @@ export class GameManager {
 
         const penalty = this.config.COOLDOWN_PENALTY_FULL || 3.0;
         this.deductTimePenalty(penalty);
+
+        // Enforce >=25s spacing after Cooldown #1 before Cooldown #2 can unlock in the final stretch
+        if (this.cooldownsTriggered === 1) {
+            const minGap = this.config.CD_MIN_GAP_SEC ?? 25.0;
+            const cd2Min = this.config.CD2_UNLOCK_MIN ?? 14.0;
+            if ((this.gameTimeRemaining - this.cd2UnlockTime) < minGap) {
+                this.cd2UnlockTime = Number(Math.max(cd2Min, Math.min(this.cd2UnlockTime, this.gameTimeRemaining - minGap)).toFixed(2));
+            }
+        }
 
         // Reset 2-hit cycle & restore #hud-heart-img back to Full Health (without red hurt flash)
         this.bombHitsInCycle = 0;
@@ -572,7 +656,9 @@ export class GameManager {
         this.bombHits = 0;
         this.bombHitsInCycle = 0;
         this.heartCrackLevel = 0;
-        this.speedFactor = 1.9;
+        this.cooldownsTriggered = 0;
+        this.randomizeCooldownWindows();
+        this.speedFactor = 2.5;
         this.speedPercent = 0;
 
         // Reset slow-motion state
@@ -906,7 +992,9 @@ export class GameManager {
         this.bombHits = 0;
         this.bombHitsInCycle = 0;
         this.heartCrackLevel = 0;
-        this.speedFactor = 1.9;
+        this.cooldownsTriggered = 0;
+        this.randomizeCooldownWindows();
+        this.speedFactor = 2.5;
         this.speedPercent = 0;
 
         this.timeScale = 1.0;

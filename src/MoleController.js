@@ -154,6 +154,23 @@ export class MoleController {
         return true;
     }
 
+    startBallThrowSequence() {
+        this.missed = false;
+        this.triggered = false;
+        this.ballLaunched = false;
+        this.hit = false;
+        this.isHit = false;
+        this.state = MOLE_STATE.THROWING_MISS;
+        this.missElapsed = 0;
+        this.missTotalDuration = (this.config.MOLE_MISS_THROW_TIME || 0.50) * Math.max(0.90, Math.min(1.0, this.missTempoScale || 1.0));
+        this.missSplashFired = false;
+        this.throwFrameIndex = 1;
+        this.riseProgress = 1.0;
+        this.scaleX = 1.0;
+        this.scaleY = 1.0;
+        return true;
+    }
+
     onHit(hitType = 'punch') {
         if (!this.canBeHit()) {
             return null;
@@ -258,22 +275,10 @@ export class MoleController {
                     const eligibleForThrow = !this.isBomb && !this.isHit && !this.triggered && !this.missed &&
                         this.assets && (this.assets.missThrow1 || this.assets.splashFrame2);
                     if (eligibleForThrow && (!this.shouldStartMissThrow || this.shouldStartMissThrow(this.hole))) {
-                        this.missed = false;
-                        this.triggered = false;
-                        this.ballLaunched = false;
-                        this.hit = false;
-                        this.isHit = false;
-                        this.state = MOLE_STATE.THROWING_MISS;
-                        this.missElapsed = 0;
-                        this.missTotalDuration = (this.config.MOLE_MISS_THROW_TIME || 0.50) * Math.max(0.90, Math.min(1.0, this.missTempoScale || 1.0));
-                        this.missSplashFired = false;
-                        this.throwFrameIndex = 1;
-                        this.riseProgress = 1.0;
-                        this.scaleX = 1.0;
-                        this.scaleY = 1.0;
+                        this.startBallThrowSequence();
                     } else {
                         this.state = MOLE_STATE.DUCKING;
-                        this.phaseTotal = this.duckDuration || (this.config.MOLE_DUCK_DURATION || 0.20);
+                        this.phaseTotal = this.duckDuration || (this.config.MOLE_DUCK_DURATION || 0.14);
                         this.timer = this.phaseTotal;
                     }
                 }

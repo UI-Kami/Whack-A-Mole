@@ -20,6 +20,12 @@ export class AudioManager {
         this.activeClipErrorHandler = null;
         this.activeClipFallbackHandler = null;
         this.clipElements = {};
+
+        // Mid-game ball-throw voiceover ("Mazaaq tha! Hehehehe!") with cartoon pitch lift
+        this.throwVoiceBuffer = null;
+        this.throwVoiceLoading = false;
+        this.throwVoiceEl = null;
+        this.lastThrowVoiceInfo = null;
     }
 
     init() {
@@ -45,6 +51,7 @@ export class AudioManager {
 
             this.initialized = true;
             this.createNoiseBuffers();
+            this.preloadThrowVoice();
             this.startBackgroundMusic();
         } catch (e) {
             console.warn("Web Audio API not supported or blocked", e);
@@ -92,6 +99,12 @@ export class AudioManager {
                 if (fb) fb('muted');
             }
         }
+        if (this.throwVoiceEl) {
+            this.throwVoiceEl.muted = !!muted;
+            if (muted) {
+                try { this.throwVoiceEl.pause(); this.throwVoiceEl.currentTime = 0; } catch (e) {}
+            }
+        }
     }
 
     resolveClipSrc(clipKey) {
@@ -101,9 +114,236 @@ export class AudioManager {
         const fallbacks = {
             doraAudio: 'assets/new/1000560290.mp3.mpeg',
             loseAudio1: 'assets/new/1000560279.mp3.mpeg',
-            loseAudio2: 'assets/new/1000560283.mp3.mpeg'
+            loseAudio2: 'assets/new/1000560283.mp3.mpeg',
+            mazaaqThrowAudio: 'assets/MajakTha/tts-aai-rogelio-24000.wav'
         };
         return fallbacks[clipKey] || '';
+    }
+
+    decodeDataUriToArrayBuffer(src) {
+        if (!src || !src.startsWith('data:')) return null;
+        const commaIdx = src.indexOf(',');
+        if (commaIdx < 0) return null;
+        const bin = atob(src.slice(commaIdx + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+            bytes[i] = bin.charCodeAt(i);
+        }
+        return bytes.buffer;
+    }
+
+    preloadThrowVoice() {
+        if (!this.ctx || this.throwVoiceBuffer || this.throwVoiceLoading) return;
+        const src = this.resolveClipSrc('mazaaqThrowAudio');
+        if (!src) return;
+        this.throwVoiceLoading = true;
+
+        const decodeBuf = (arrBuf) => {
+            if (!arrBuf || !this.ctx) {
+                this.throwVoiceLoading = false;
+                return;
+            }
+            this.ctx.decodeAudioData(arrBuf).then((decoded) => {
+                this.throwVoiceBuffer = decoded;
+                this.throwVoiceLoading = false;
+            }).catch(() => {
+                this.throwVoiceLoading = false;
+            });
+        };
+
+        try {
+            const rawBuf = this.decodeDataUriToArrayBuffer(src);
+            if (rawBuf) {
+                decodeBuf(rawBuf);
+            } else {
+                fetch(src).then(r => r.arrayBuffer()).then(decodeBuf).catch(() => {
+                    this.throwVoiceLoading = false;
+                });
+            }
+        } catch (e) {
+            this.throwVoiceLoading = false;
+        }
+    }
+
+    playMazaaqThrowSynthFallback(rate = 1.68) {
+        if (!this.initialized || this.isMuted || !this.ctx) return false;
+        this.resume();
+        const t = this.ctx.currentTime;
+        const s = Math.max(1.0, Math.min(2.2, rate || 1.68));
+        // High-pitched squeaky mocking sing-song vocal contour + mischievous "he-he-he!" laugh
+        const syllables = [
+            { dt: 0.00, f1: 360 * s, f2: 490 * s, dur: 0.09 },
+            { dt: 0.10, f1: 490 * s, f2: 790 * s, dur: 0.13 },
+            { dt: 0.25, f1: 710 * s, f2: 530 * s, dur: 0.11 },
+            { dt: 0.39, f1: 660 * s, f2: 860 * s, dur: 0.07 },
+            { dt: 0.48, f1: 710 * s, f2: 910 * s, dur: 0.07 },
+            { dt: 0.57, f1: 760 * s, f2: 980 * s, dur: 0.08 }
+        ];
+        syllables.forEach((syl) => {
+            const osc = this.ctx.createOscillator();
+            const filter = this.ctx.createBiquadFilter();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(syl.f1, t + syl.dt);
+            osc.frequency.exponentialRampToValueAtTime(syl.f2, t + syl.dt + syl.dur);
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(1450 * s, t + syl.dt);
+            filter.Q.setValueAtTime(2.8, t + syl.dt);
+            gain.gain.setValueAtTime(0.001, t + syl.dt);
+            gain.gain.linearRampToValueAtTime(0.24, t + syl.dt + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + syl.dt + syl.dur);
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.sfxGain);
+            osc.start(t + syl.dt);
+            osc.stop(t + syl.dt + syl.dur);
+        });
+        return true;
+    }
+
+    playThrowBufferCartoon(targetRate = 1.68) {
+        if (!this.initialized || !this.ctx || !this.throwVoiceBuffer) return null;
+        const t = this.ctx.currentTime;
+        const dur = Math.max(0.2, this.throwVoiceBuffer.duration / targetRate);
+
+        const source = this.ctx.createBufferSource();
+        source.buffer = this.throwVoiceBuffer;
+        // High-pitched mocking cartoon baseline gliding higher on the teasing "hehehe!" laugh tail
+        source.playbackRate.value = targetRate;
+        source.playbackRate.setValueAtTime(targetRate, t);
+        source.playbackRate.linearRampToValueAtTime(Math.min(1.92, targetRate * 1.06), t + dur);
+
+        // Teasing cartoon vibrato wobble (~8.0 Hz, +/-55 cents) on detune
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        lfo.type = 'sine';
+        lfo.frequency.value = 8.0;
+        lfo.frequency.setValueAtTime(8.0, t);
+        lfoGain.gain.value = 55;
+        lfoGain.gain.setValueAtTime(55, t);
+        lfo.connect(lfoGain);
+        lfoGain.connect(source.detune);
+
+        // Strip chesty adult bass and boost cheeky nasal cartoon midrange
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 320;
+        hp.frequency.setValueAtTime(320, t);
+
+        const nasal = this.ctx.createBiquadFilter();
+        nasal.type = 'peaking';
+        nasal.frequency.value = 1850;
+        nasal.frequency.setValueAtTime(1850, t);
+        nasal.Q.value = 1.45;
+        nasal.Q.setValueAtTime(1.45, t);
+        nasal.gain.value = 7.5;
+        nasal.gain.setValueAtTime(7.5, t);
+
+        const voiceGain = this.ctx.createGain();
+        voiceGain.gain.value = 1.22;
+        voiceGain.gain.setValueAtTime(1.22, t);
+
+        source.connect(hp);
+        hp.connect(nasal);
+        nasal.connect(voiceGain);
+        voiceGain.connect(this.sfxGain);
+
+        lfo.start(t);
+        source.start(t);
+        lfo.stop(t + dur + 0.05);
+
+        source.onended = () => {
+            try { lfo.disconnect(); } catch (e) {}
+            try { lfoGain.disconnect(); } catch (e) {}
+            try { source.disconnect(); } catch (e) {}
+            try { hp.disconnect(); } catch (e) {}
+            try { nasal.disconnect(); } catch (e) {}
+            try { voiceGain.disconnect(); } catch (e) {}
+        };
+        return source;
+    }
+
+    playMazaaqThrowVoice(rate = null) {
+        const targetRate = Math.max(0.8, Math.min(2.2, Number(rate) || (this.config && this.config.THROW_VOICE_RATE) || 1.68));
+        if (this.isMuted) {
+            this.lastThrowVoiceInfo = { played: false, reason: 'muted', playbackRate: targetRate };
+            return null;
+        }
+        if (this.ctx && !this.throwVoiceBuffer) {
+            this.preloadThrowVoice();
+        }
+
+        // Preferred: Web Audio cartoon DSP pitch-shift + vibrato + nasal formant EQ (high-pitched mocking voice)
+        if (this.initialized && this.ctx && this.ctx.state === 'running' && this.throwVoiceBuffer) {
+            try {
+                const source = this.playThrowBufferCartoon(targetRate);
+                if (source) {
+                    this.lastThrowVoiceInfo = {
+                        played: true,
+                        method: 'webaudio',
+                        playbackRate: targetRate,
+                        preservesPitch: false,
+                        cartoonDsp: true,
+                        timestamp: performance.now()
+                    };
+                    return source;
+                }
+            } catch (e) {}
+        }
+
+        // Fallback: Embedded HTMLAudioElement with preservesPitch = false & high playbackRate
+        const src = this.resolveClipSrc('mazaaqThrowAudio');
+        if (src) {
+            let audio = this.throwVoiceEl;
+            if (!audio) {
+                audio = new Audio(src);
+                audio.preload = 'auto';
+                this.throwVoiceEl = audio;
+            } else if (audio.src !== src) {
+                audio.src = src;
+            }
+            try { audio.pause(); } catch (e) {}
+            try { audio.currentTime = 0; } catch (e) {}
+            audio.defaultPlaybackRate = targetRate;
+            audio.playbackRate = targetRate;
+            audio.preservesPitch = false;
+            audio.mozPreservesPitch = false;
+            audio.webkitPreservesPitch = false;
+            audio.muted = false;
+            audio.volume = Math.min(1.0, Math.max(0.0, (this.config && this.config.SFX_VOLUME) ?? 0.9));
+
+            this.lastThrowVoiceInfo = {
+                played: true,
+                method: 'audio',
+                playbackRate: audio.playbackRate,
+                preservesPitch: audio.preservesPitch,
+                cartoonDsp: false,
+                timestamp: performance.now()
+            };
+
+            try {
+                const p = audio.play();
+                if (p && typeof p.catch === 'function') {
+                    p.catch(() => {
+                        this.playMazaaqThrowSynthFallback(targetRate);
+                    });
+                }
+            } catch (e) {
+                this.playMazaaqThrowSynthFallback(targetRate);
+            }
+            return audio;
+        }
+
+        this.playMazaaqThrowSynthFallback(targetRate);
+        this.lastThrowVoiceInfo = {
+            played: true,
+            method: 'synth',
+            playbackRate: targetRate,
+            preservesPitch: false,
+            cartoonDsp: true,
+            timestamp: performance.now()
+        };
+        return null;
     }
 
     stopClip() {

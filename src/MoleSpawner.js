@@ -100,10 +100,10 @@ export class MoleSpawner {
         this.warmupBomb2Spawned = false;
         this.lastBombHoleId = -1;
         this.totalBombsSpawned = 0;
-        this.phase2Entered = false;
-        this.phase2NextIsBomb = true;
+        this.midGameThrowTimer = 2.4;
+        this.midGameThrowsStarted = 0;
         this.lastMissWasBallAttack = false;
-        this.speedFactor = 1.9;
+        this.speedFactor = 2.5;
         this.pacingCurve = computePacingCurve(0, 0);
         this.onMissThrow = null;
         this.isScreenSplashActive = null;
@@ -199,6 +199,49 @@ export class MoleSpawner {
         return hole.screenY >= b.minThrowY && hole.screenY <= b.maxThrowY;
     }
 
+    hasActiveThrowOrSplash() {
+        const hasOtherThrow = this.holes.some(h => h.mole.state === MOLE_STATE.THROWING_MISS);
+        const hasFlyingBall = !!(this.vfxManager && this.vfxManager.flyingBalls && this.vfxManager.flyingBalls.length > 0);
+        const hasActiveSplash = !!(this.isScreenSplashActive && this.isScreenSplashActive());
+        return hasOtherThrow || hasFlyingBall || hasActiveSplash;
+    }
+
+    nextMidGameThrowDelay(curve = this.pacingCurve) {
+        const minD = (curve && typeof curve.midGameThrowMin === 'number')
+            ? curve.midGameThrowMin
+            : (this.config.MIDGAME_THROW_INTERVAL_MIN ?? 2.2);
+        const maxD = (curve && typeof curve.midGameThrowMax === 'number')
+            ? curve.midGameThrowMax
+            : (this.config.MIDGAME_THROW_INTERVAL_MAX ?? 3.5);
+        const lo = Math.max(2.2, Math.min(minD, maxD));
+        const hi = Math.min(3.5, Math.max(lo, maxD));
+        return lo + Math.random() * (hi - lo);
+    }
+
+    tryTriggerMidGameSurpriseThrow() {
+        if (this.isGameplayInputLocked && this.isGameplayInputLocked()) return false;
+        if (this.hasActiveThrowOrSplash()) return false;
+
+        const bounds = this.getPlayfieldSpawnBounds(this.pacingCurve);
+        const candidates = this.holes.filter(h =>
+            h.isVisible &&
+            this.isHoleInSpawnBounds(h, bounds) &&
+            h.mole.state === MOLE_STATE.IDLE &&
+            !h.mole.isBomb &&
+            !h.mole.isHit &&
+            !h.mole.triggered &&
+            !h.mole.missed &&
+            !h.mole.ballLaunched &&
+            h.mole.riseProgress >= 0.90
+        );
+        if (candidates.length === 0) return false;
+
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        chosen.mole.startBallThrowSequence();
+        this.midGameThrowsStarted++;
+        return true;
+    }
+
     shouldTriggerMissThrow(hole) {
         // Skip miss attacks while input is locked behind cooldown or round-end overlays
         if (this.isGameplayInputLocked && this.isGameplayInputLocked()) {
@@ -215,10 +258,7 @@ export class MoleSpawner {
             return false;
         }
         // Anti-flood rule 2: skip if another throw, flying ball projectile, or screen glass splat is active
-        const hasOtherThrow = this.holes.some(h => h !== hole && h.mole.state === MOLE_STATE.THROWING_MISS);
-        const hasFlyingBall = !!(this.vfxManager && this.vfxManager.flyingBalls && this.vfxManager.flyingBalls.length > 0);
-        const hasActiveSplash = !!(this.isScreenSplashActive && this.isScreenSplashActive());
-        if (hasOtherThrow || hasFlyingBall || hasActiveSplash) {
+        if (this.hasActiveThrowOrSplash()) {
             this.lastMissWasBallAttack = false;
             return false;
         }
@@ -277,11 +317,11 @@ export class MoleSpawner {
         this.warmupBomb2Spawned = false;
         this.lastBombHoleId = -1;
         this.totalBombsSpawned = 0;
-        this.phase2Entered = false;
-        this.phase2NextIsBomb = true;
         this.lastMissWasBallAttack = false;
-        this.speedFactor = 1.9;
+        this.speedFactor = 2.5;
         this.pacingCurve = computePacingCurve(0, 0);
+        this.midGameThrowsStarted = 0;
+        this.midGameThrowTimer = this.nextMidGameThrowDelay(this.pacingCurve);
 
         for (let i = 0; i < this.holes.length; i++) {
             this.holes[i].lastSpawnWasBomb = false;
@@ -311,6 +351,18 @@ export class MoleSpawner {
         // Update all active moles
         for (let i = 0; i < this.holes.length; i++) {
             this.holes[i].mole.update(dt);
+        }
+
+        // Frequent mid-game surprise throw from any safely visible popped-out green character (every 2.2s-3.5s)
+        if (!(this.isGameplayInputLocked && this.isGameplayInputLocked())) {
+            this.midGameThrowTimer -= dt;
+            if (this.midGameThrowTimer <= 0) {
+                if (this.tryTriggerMidGameSurpriseThrow()) {
+                    this.midGameThrowTimer = this.nextMidGameThrowDelay(this.pacingCurve);
+                } else {
+                    this.midGameThrowTimer = 0.22;
+                }
+            }
         }
 
         // Spawning logic driven cleanly by continuous Piano Tiles curve
@@ -375,66 +427,33 @@ export class MoleSpawner {
 
         const activeBombs = activeMoles.filter(h => h.mole.isBomb).length;
         const activeNormals = activeMoles.length - activeBombs;
-        const isLast45s = time >= 45.0;
-        const maxSimultaneousBombs = curve.maxActiveBombs ?? (isLast45s ? Math.max(3, maxSimultaneous - 1) : 2);
+        const isLast45s = time > 45.0;
+        const maxSimultaneousBombs = curve.maxActiveBombs ?? (isLast45s ? 3 : 2);
         // Keep wind-up Frames 1-3 within ~0.34s-0.38s (0.34s-0.42s) throughout the entire round
         const missTempoScale = Math.max(0.90, Math.min(1.0, 1.0 - 0.10 * (curve.intensity || 0)));
 
-        let shouldSpawnBomb = false;
-        let forcePairGreen = false;
+        // Aggressive disguised bomb schedule: 28% -> 45% first 45s (cap 2), 58% -> 70% last 45s (cap 3-4)
+        const currentBombProb = curve.bombProb ?? ((time <= 45.0) ? 0.28 : 0.58);
+        let shouldSpawnBomb = Math.random() < currentBombProb;
 
-        if (isLast45s) {
-            // Last 45s: 100% bomb chance — every 2 characters popping must include 1 bomb
-            if (!this.phase2Entered || activeMoles.length === 0) {
-                this.phase2Entered = true;
-                this.phase2NextIsBomb = true;
-            }
-            if (this.phase2NextIsBomb) {
-                if (activeBombs >= maxSimultaneousBombs) {
-                    // Briefly defer rather than breaking the 1-in-2 bomb guarantee with 2 consecutive greens
-                    this.spawnTimer = Math.min(this.spawnTimer, 0.08);
-                    return;
-                }
-                shouldSpawnBomb = true;
-                const freeSlots = maxSimultaneous - activeMoles.length;
-                if (activeNormals === 0 && freeSlots >= 2 && availableHoles.length >= 2) {
-                    forcePairGreen = true;
-                    this.phase2NextIsBomb = true;
-                } else {
-                    this.phase2NextIsBomb = false;
-                }
-            } else {
-                shouldSpawnBomb = false;
-                this.phase2NextIsBomb = true;
-            }
-        } else {
-            // First 45s: progressive bomb schedule (22% -> 42%, cap 2), keeping >=1-2 normal targets available
-            this.phase2Entered = false;
-            this.phase2NextIsBomb = true;
-            const currentBombProb = curve.bombProb ?? 0.22;
-            shouldSpawnBomb = Math.random() < currentBombProb;
-
-            if (activeBombs >= maxSimultaneousBombs) {
-                shouldSpawnBomb = false;
-            }
-            if (activeMoles.length >= 1 && activeNormals < 1) {
-                shouldSpawnBomb = false;
-            } else if (maxSimultaneous >= 4 && activeMoles.length >= 2 && activeNormals < 2) {
-                shouldSpawnBomb = false;
-            }
-            if (shouldSpawnBomb && !availableHoles.some(h => !h.lastSpawnWasBomb && h.id !== this.lastBombHoleId)) {
-                shouldSpawnBomb = false;
-            }
-            if (shouldSpawnBomb && activeNormals === 0 && (activeMoles.length + 1) < maxSimultaneous && availableHoles.length >= 2) {
-                forcePairGreen = true;
-            }
+        // 1. Cap simultaneous active bombs (max 2 first 45s, max 3-4 last 45s)
+        if (activeBombs >= maxSimultaneousBombs) {
+            shouldSpawnBomb = false;
+        }
+        // 2. Keep at least 1 normal green hittable target on board alongside bombs
+        if (activeMoles.length >= 1 && activeNormals < 1) {
+            shouldSpawnBomb = false;
+        }
+        // 3. Avoid back-to-back bomb spawns in the same hole when alternatives exist
+        if (shouldSpawnBomb && !availableHoles.some(h => !h.lastSpawnWasBomb && h.id !== this.lastBombHoleId)) {
+            shouldSpawnBomb = false;
         }
 
         const chosenHole = this.pickHoleForSpawn(availableHoles, shouldSpawnBomb);
         this.spawnCharacterInHole(chosenHole, shouldSpawnBomb, curve, missTempoScale, 0.95);
 
-        // Pair bomb spawn with a hittable normal target nearby so skilled players stay supplied with hits
-        if (forcePairGreen) {
+        // Pair bomb spawn with a hittable normal target nearby when board has room and 0 normals
+        if (shouldSpawnBomb && activeNormals === 0 && (activeMoles.length + 1) < maxSimultaneous && availableHoles.length >= 2) {
             const partnerPool = availableHoles.filter(h => h.id !== chosenHole.id);
             if (partnerPool.length > 0) {
                 const partnerHole = partnerPool[Math.floor(Math.random() * partnerPool.length)];

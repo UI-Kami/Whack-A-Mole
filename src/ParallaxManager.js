@@ -45,9 +45,9 @@ export class ParallaxManager {
         this.holePinkImg = null;
         this.holeImg = null;
 
-        // Procedural infinite scrolling parameters (scales 1.9x -> 3.8x -> 6.5x along continuous curve)
+        // Procedural infinite scrolling parameters (scales 2.5x -> 4.85x -> 7.5x along continuous curve)
         this.scrollSpeed = config.SCROLL_SPEED || 110;
-        this.speedMultiplier = 1.9;
+        this.speedMultiplier = 2.5;
         this.onTileRecycled = null;
 
         // Render bounds for 1080 x 1920 Kiosk standard
@@ -110,7 +110,7 @@ export class ParallaxManager {
 
     reset() {
         this.resetTiles();
-        this.speedMultiplier = 1.9;
+        this.speedMultiplier = 2.5;
     }
 
     resize(config) {
