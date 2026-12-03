@@ -537,7 +537,7 @@ export class VFXManager {
             startScale: 0.92,
             endScale: 1.08,
             scale: 0.92,
-            baseSize: 118,
+            baseSize: 177,
             rotation: (Math.random() - 0.5) * 0.18,
             rotSpeed: (Math.random() < 0.5 ? 1 : -1) * 3.0,
             onImpact,

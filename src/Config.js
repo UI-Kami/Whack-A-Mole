@@ -90,8 +90,8 @@ export const CONFIG = {
     SPAWN_INTERVAL_PRESSURE: 0.22,
     SPAWN_INTERVAL_FINAL: 0.18,
 
-    // Disguised Bomb Probabilities (12s safe phase; 28% -> 45% first 45s; 58% -> 70% last 45s)
-    SAFE_PHASE_DURATION: 12.0,
+    // Disguised Bomb Probabilities (No early restriction: 28% -> 45% first 45s cap 2; 58% -> 70% last 45s cap 3-4)
+    SAFE_PHASE_DURATION: 0.0,
     BOMB_PROB_SAFE: 0.28,
     BOMB_PROB_START: 0.28,
     BOMB_PROB_MAX: 0.70,
@@ -117,6 +117,7 @@ export const CONFIG = {
     MIDGAME_THROW_INTERVAL_MIN: 2.2, // Frequent mid-game surprise throw window min (seconds)
     MIDGAME_THROW_INTERVAL_MAX: 3.5, // Frequent mid-game surprise throw window max (seconds)
     THROW_VOICE_RATE: 1.68,       // High-pitched mocking cartoon "Mazaaq tha!" playback rate (~+9 semitones, preservesPitch = false)
+    MISS_HOLD_TIME_PENALTY: 2.0,  // -2s timer deduction when a normal green character sinks back unhit
     MISS_SPLASH_TIME_PENALTY: 1.0,// -1s timer deduction each time a thrown ball splashes the screen
     MISS_BALL_FLIGHT_TIME: 0.14,  // Clean 2D pop-up arc flight to center screen (~0.14s)
     MISS_SPLASH_BURST_MS: 130,    // Frame 7 Screen Impact Burst duration (~0.13s)

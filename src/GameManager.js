@@ -117,6 +117,7 @@ export class GameManager {
 
         this.moleSpawner = new MoleSpawner(this.config, this.assets, this.audioManager, this.vfxManager, this.parallaxManager);
         this.moleSpawner.onMissThrow = (hole) => this.handleMissSplash(hole);
+        this.moleSpawner.onNormalMiss = (hole) => this.handleNormalMiss(hole);
         this.moleSpawner.isScreenSplashActive = () => {
             const layer = document.getElementById('screen-splash-layer');
             return !!(layer && layer.children.length > 0);
@@ -391,6 +392,23 @@ export class GameManager {
         }
     }
 
+    handleNormalMiss(hole) {
+        if (this.isGameOver || this.pendingEndType || !this.isStarted || this.isCoolingDown || this.pendingCoolDown) return;
+        const missPenalty = (this.config.MISS_HOLD_TIME_PENALTY !== undefined) ? this.config.MISS_HOLD_TIME_PENALTY : 2.0;
+        this.deductTimePenalty(missPenalty);
+        this.dispatchUIEvent('normalmiss', {
+            holeId: hole ? hole.id : -1,
+            penalty: missPenalty,
+            timeRemaining: this.gameTimeRemaining
+        });
+        if (this.gameTimeRemaining <= 0) {
+            this.gameTimeRemaining = 0;
+            this.pendingCoolDown = false;
+            this.pendingCoolDownTimer = 0;
+            this.triggerLoseSequence();
+        }
+    }
+
     handleMissSplash(hole) {
         if (this.isGameOver || this.pendingEndType || !this.isStarted || this.isCoolingDown || this.pendingCoolDown) return;
         // Final off-screen safety guard: never launch a ghost projectile if hole scrolled off playfield
@@ -462,11 +480,11 @@ export class GameManager {
             try { navigator.vibrate([80, 40, 80]); } catch (e) {}
         }
 
-        const safeCutoff = (this.totalDuration || 90.0) - (this.config.SAFE_PHASE_DURATION ?? 12.0); // > 78s = first 12s safe phase
-        const isSafePhase = this.gameTimeRemaining > safeCutoff;
+        const safeDur = this.config.SAFE_PHASE_DURATION ?? 0.0;
+        const safeCutoff = (this.totalDuration || 90.0) - safeDur;
+        const isSafePhase = (safeDur > 0) && (this.gameTimeRemaining > safeCutoff);
 
-        // Safe Phase (first 12s, timeRemaining > 78): warning explosion & red retreat only!
-        // Heart stays full (bombHitsInCycle = 0), no cooldown modal, and no time penalty.
+        // Optional safe phase if configured (> 0); disabled by default so early bombs explode & deduct -3s directly
         if (isSafePhase) {
             this.dispatchUIEvent('bombhit', {
                 bombHits: this.bombHits,

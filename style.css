@@ -39,7 +39,11 @@
     unicode-bidi: normal;
 }
 
-*, *::before, *::after, button, input {
+*,
+*::before,
+*::after,
+button,
+input {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
@@ -49,7 +53,8 @@
     -webkit-tap-highlight-color: transparent;
 }
 
-html, body {
+html,
+body {
     width: 100%;
     height: 100%;
     overflow: hidden;
@@ -127,7 +132,8 @@ html, body {
     width: 100%;
 }
 
-.hud-group-left, .hud-group-right {
+.hud-group-left,
+.hud-group-right {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -208,6 +214,17 @@ html, body {
     position: relative;
     height: 38px;
     white-space: nowrap;
+    transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.hud-timer-wrap.timer-flash {
+    border-color: var(--color-red);
+    background: #fef2f2;
+    box-shadow: 2px 2px 0px var(--color-red), 0 0 14px rgba(239, 68, 68, 0.45);
+}
+
+.hud-timer-wrap.timer-flash .hud-timer-val {
+    color: var(--color-red);
 }
 
 .hud-timer-label {
@@ -255,8 +272,13 @@ html, body {
 }
 
 @keyframes penaltyPulse {
-    from { transform: scale(1.05); }
-    to { transform: scale(1.22); }
+    from {
+        transform: scale(1.05);
+    }
+
+    to {
+        transform: scale(1.22);
+    }
 }
 
 /* Authentic UI Buttons (Transparent Pixel Art) */
@@ -427,8 +449,15 @@ html, body {
 }
 
 @keyframes cooldownCardPop {
-    0% { transform: scale(0.84); opacity: 0; }
-    100% { transform: scale(1.0); opacity: 1; }
+    0% {
+        transform: scale(0.84);
+        opacity: 0;
+    }
+
+    100% {
+        transform: scale(1.0);
+        opacity: 1;
+    }
 }
 
 .cooldown-error-bg {
@@ -617,25 +646,57 @@ html, body {
 }
 
 @keyframes loseBoxPopIn {
-    0% { opacity: 0; transform: scale(0.45) translateY(28px); }
-    65% { opacity: 1; transform: scale(1.09) translateY(-6px); }
-    100% { opacity: 1; transform: scale(1) translateY(0); }
+    0% {
+        opacity: 0;
+        transform: scale(0.45) translateY(28px);
+    }
+
+    65% {
+        opacity: 1;
+        transform: scale(1.09) translateY(-6px);
+    }
+
+    100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
 }
 
 @keyframes loseBoxIdlePulse {
-    0% { transform: scale(1) translateY(0); }
-    100% { transform: scale(1.05) translateY(-7px); }
+    0% {
+        transform: scale(1) translateY(0);
+    }
+
+    100% {
+        transform: scale(1.05) translateY(-7px);
+    }
 }
 
 @keyframes loseBoxBurstOpen {
-    0% { transform: scale(0.92) rotate(-5deg); filter: drop-shadow(0 0 28px rgba(250, 204, 21, 0.9)); }
-    45% { transform: scale(1.16) rotate(4deg); filter: drop-shadow(0 0 36px rgba(239, 68, 68, 0.72)); }
-    100% { transform: scale(1.0) rotate(0deg); filter: drop-shadow(0 10px 24px rgba(239, 68, 68, 0.35)) drop-shadow(0 8px 16px rgba(20, 20, 22, 0.25)); }
+    0% {
+        transform: scale(0.92) rotate(-5deg);
+        filter: drop-shadow(0 0 28px rgba(250, 204, 21, 0.9));
+    }
+
+    45% {
+        transform: scale(1.16) rotate(4deg);
+        filter: drop-shadow(0 0 36px rgba(239, 68, 68, 0.72));
+    }
+
+    100% {
+        transform: scale(1.0) rotate(0deg);
+        filter: drop-shadow(0 10px 24px rgba(239, 68, 68, 0.35)) drop-shadow(0 8px 16px rgba(20, 20, 22, 0.25));
+    }
 }
 
 @keyframes tapPromptPulse {
-    0% { transform: scale(1); }
-    100% { transform: scale(1.06); }
+    0% {
+        transform: scale(1);
+    }
+
+    100% {
+        transform: scale(1.06);
+    }
 }
 
 .lose-slide-stage {
@@ -835,6 +896,33 @@ html, body {
     filter: drop-shadow(4px 4px 0px var(--text-dark));
 }
 
+.btn-pixel-nav.btn-pixel-labeled {
+    position: relative;
+}
+
+.btn-pixel-nav.btn-pixel-labeled .btn-pixel-nav-img {
+    height: 70px;
+    display: block;
+}
+
+.btn-pixel-label {
+    position: absolute;
+    left: 50%;
+    top: 45%;
+    transform: translate(-50%, -50%);
+    width: 86%;
+    text-align: center;
+    font-family: var(--font-en);
+    font-size: clamp(14px, 1.9vw, 17px);
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+    text-shadow: 0 2px 0 rgba(20, 20, 22, 0.55);
+    pointer-events: none;
+    white-space: nowrap;
+    line-height: 1;
+}
+
 /* Keep staggered end-modal children invisible until .show choreography begins */
 #win-modal:not(.show) #win-hero-img,
 #win-modal:not(.show) .win-glass-box,
@@ -863,10 +951,12 @@ html, body {
         transform: scale(0.55) rotate(-6deg);
         filter: drop-shadow(0 6px 14px rgba(250, 204, 21, 0));
     }
+
     60% {
         opacity: 1;
         filter: drop-shadow(0 12px 32px rgba(250, 204, 21, 0.72)) drop-shadow(0 0 22px rgba(190, 242, 100, 0.65));
     }
+
     100% {
         opacity: 1;
         transform: scale(1) rotate(0deg);
@@ -875,8 +965,13 @@ html, body {
 }
 
 @keyframes winHeroFloat {
-    0% { transform: translateY(0px); }
-    100% { transform: translateY(-8px); }
+    0% {
+        transform: translateY(0px);
+    }
+
+    100% {
+        transform: translateY(-8px);
+    }
 }
 
 @keyframes winCardRise {
@@ -884,6 +979,7 @@ html, body {
         opacity: 0;
         transform: translateY(28px);
     }
+
     100% {
         opacity: 1;
         transform: translateY(0);
@@ -895,6 +991,7 @@ html, body {
         opacity: 0;
         transform: translateY(22px) scale(0.94);
     }
+
     100% {
         opacity: 1;
         transform: translateY(0) scale(1);
@@ -906,6 +1003,7 @@ html, body {
         opacity: 0;
         transform: translateY(14px);
     }
+
     100% {
         opacity: 1;
         transform: translateY(0);
@@ -953,6 +1051,7 @@ html, body {
         opacity: 0;
         transform: scale(0.92);
     }
+
     100% {
         opacity: 1;
         transform: scale(1.0);
@@ -1019,8 +1118,15 @@ html, body {
 }
 
 @keyframes erorStampIn {
-    0% { opacity: 0.4; transform: scale(0.95); }
-    100% { opacity: 1; transform: scale(1); }
+    0% {
+        opacity: 0.4;
+        transform: scale(0.95);
+    }
+
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
 }
 
 #lose-modal.modal-overlay {
@@ -1039,6 +1145,7 @@ html, body {
         opacity: 0;
         transform: translateY(-24px) scale(0.96);
     }
+
     100% {
         opacity: 1;
         transform: translateY(0) scale(1);
@@ -1050,6 +1157,7 @@ html, body {
         opacity: 0;
         transform: translateY(8px);
     }
+
     100% {
         opacity: 1;
         transform: translateY(0);
@@ -1061,6 +1169,7 @@ html, body {
         opacity: 0;
         transform: translateY(12px);
     }
+
     100% {
         opacity: 1;
         transform: translateY(0);
@@ -1123,8 +1232,15 @@ html, body {
 }
 
 @keyframes popIn {
-    0% { transform: scale(0.88); opacity: 0; }
-    100% { transform: scale(1.0); opacity: 1; }
+    0% {
+        transform: scale(0.88);
+        opacity: 0;
+    }
+
+    100% {
+        transform: scale(1.0);
+        opacity: 1;
+    }
 }
 
 .menu-hero-wrap {
@@ -1325,8 +1441,13 @@ html, body {
 }
 
 @keyframes loadingLogoBob {
-    0% { transform: translateY(3px) scale(1); }
-    100% { transform: translateY(-3px) scale(1.015); }
+    0% {
+        transform: translateY(3px) scale(1);
+    }
+
+    100% {
+        transform: translateY(-3px) scale(1.015);
+    }
 }
 
 .loading-progress-zone {
@@ -1412,8 +1533,8 @@ html, body {
 
 .screen-splash-instance {
     position: absolute;
-    width: 48%;
-    max-width: 520px;
+    width: 72%;
+    max-width: 780px;
     transform: translate(-50%, -50%);
     pointer-events: none;
     will-change: transform, opacity;
@@ -1429,35 +1550,38 @@ html, body {
 }
 
 .screen-splash-img.burst {
-    filter: drop-shadow(0 8px 22px rgba(239, 68, 68, 0.28));
+    filter: drop-shadow(0 10px 26px rgba(239, 68, 68, 0.30));
     animation: screenSplashBurst 0.13s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
 }
 
 .screen-splash-img.splat {
-    filter: drop-shadow(0 10px 24px rgba(20, 20, 22, 0.22));
+    filter: drop-shadow(0 12px 28px rgba(20, 20, 22, 0.24));
     animation: screenSplashSplat 0.60s ease-out forwards;
 }
 
 @keyframes screenSplashBurst {
     0% {
-        opacity: 0.92;
+        opacity: 0.88;
         transform: scale(0.75);
     }
+
     100% {
-        opacity: 1;
+        opacity: 0.94;
         transform: scale(1.15);
     }
 }
 
 @keyframes screenSplashSplat {
     0% {
-        opacity: 0.92;
+        opacity: 0.88;
         transform: scale(1.04) translateY(0px);
     }
+
     24% {
-        opacity: 0.92;
+        opacity: 0.88;
         transform: scale(1.00) translateY(3px);
     }
+
     100% {
         opacity: 0;
         transform: scale(0.95) translateY(16px);

@@ -43,6 +43,7 @@ export class MoleController {
         this.shouldStartMissThrow = null;
         this.canReleaseMissBall = null;
         this.onMissThrow = null;
+        this.onNormalMiss = null;
 
         // Bomb detonation timer
         this.detonationTimer = 0;
@@ -277,6 +278,12 @@ export class MoleController {
                     if (eligibleForThrow && (!this.shouldStartMissThrow || this.shouldStartMissThrow(this.hole))) {
                         this.startBallThrowSequence();
                     } else {
+                        if (!this.isBomb && !this.isHit && !this.triggered && !this.missed) {
+                            this.missed = true;
+                            if (this.onNormalMiss) {
+                                this.onNormalMiss(this.hole);
+                            }
+                        }
                         this.state = MOLE_STATE.DUCKING;
                         this.phaseTotal = this.duckDuration || (this.config.MOLE_DUCK_DURATION || 0.14);
                         this.timer = this.phaseTotal;
@@ -317,6 +324,9 @@ export class MoleController {
                         this.missSplashFired = false;
                         this.missed = true;
                         this.triggered = true;
+                        if (!this.isBomb && this.onNormalMiss) {
+                            this.onNormalMiss(this.hole);
+                        }
                         this.state = MOLE_STATE.DUCKING;
                         this.phaseTotal = Math.max(0.12, this.duckDuration || (this.config.MOLE_DUCK_DURATION || 0.20));
                         this.timer = this.phaseTotal;

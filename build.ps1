@@ -208,8 +208,9 @@ $middleHtml = @'
                         </div>
                     </div>
                 </div>
-                <button id="btn-lose-restart" class="btn-pixel-nav" style="display:none;" title="Play Again">
-                    <img id="btn-lose-restart-img" class="btn-pixel-nav-img" src="" alt="Play Again" />
+                <button id="btn-lose-restart" class="btn-pixel-nav btn-pixel-labeled" style="display:none;" title="REPLAY" aria-label="REPLAY">
+                    <img id="btn-lose-restart-img" class="btn-pixel-nav-img" src="" alt="REPLAY" />
+                    <span class="btn-pixel-label font-en">REPLAY</span>
                 </button>
             </div>
         </div>
@@ -237,8 +238,9 @@ $middleHtml = @'
                         </div>
                     </div>
                 </div>
-                <button id="btn-win-restart" class="btn-pixel-nav" style="display:inline-block;" title="Play Again">
-                    <img id="btn-win-restart-img" class="btn-pixel-nav-img" src="" alt="Play Again" />
+                <button id="btn-win-restart" class="btn-pixel-nav btn-pixel-labeled" style="display:inline-block;" title="REPLAY" aria-label="REPLAY">
+                    <img id="btn-win-restart-img" class="btn-pixel-nav-img" src="" alt="REPLAY" />
+                    <span class="btn-pixel-label font-en">REPLAY</span>
                 </button>
             </div>
         </div>
@@ -247,8 +249,9 @@ $middleHtml = @'
         <div id="pause-modal" class="modal-overlay" role="dialog" aria-modal="true">
             <div class="pause-card">
                 <h2 class="pause-title">GAME PAUSED</h2>
-                <button id="btn-resume" class="btn-pixel-nav" title="Resume">
-                    <img id="btn-resume-img" class="btn-pixel-nav-img" src="" alt="Resume" />
+                <button id="btn-resume" class="btn-pixel-nav btn-pixel-labeled" title="CONTINUE" aria-label="CONTINUE">
+                    <img id="btn-resume-img" class="btn-pixel-nav-img" src="" alt="CONTINUE" />
+                    <span class="btn-pixel-label font-en">CONTINUE</span>
                 </button>
             </div>
         </div>
@@ -271,6 +274,7 @@ $uiWiring = @'
     // --- DOM Elements ---
     const hudHitsVal = document.getElementById('hud-hits-val');
     const hudHeartWrap = document.getElementById('hud-heart-wrap');
+    const hudTimerWrap = document.getElementById('hud-timer-wrap');
     const hudTimerVal = document.getElementById('hud-timer-val');
     const timerPenaltyBadge = document.getElementById('timer-penalty-badge');
     const btnSoundToggle = document.getElementById('btn-sound-toggle');
@@ -347,16 +351,17 @@ $uiWiring = @'
         if (btnPauseImg) btnPauseImg.src = ASSETS_DATA.btnGreenPause;
         if (btnSoundImg) btnSoundImg.src = ASSETS_DATA.btnCirclePlay;
         if (btnStartImg) btnStartImg.src = ASSETS_DATA.btnGreenStart;
-        if (cooldownWindowBg) cooldownWindowBg.src = ASSETS_DATA.windowErrorCooldown || ASSETS_DATA.windowErrorPink;
+        if (cooldownWindowBg) cooldownWindowBg.src = ASSETS_DATA.windowErrorCooldownNoControls || ASSETS_DATA.windowErrorCooldown || ASSETS_DATA.windowErrorPink;
         if (loseWindowImg) loseWindowImg.src = ASSETS_DATA.windowErrorCooldown || ASSETS_DATA.windowErrorPink;
         if (loseHeroImg) loseHeroImg.src = ASSETS_DATA.mysteryClosed || ASSETS_DATA.mysteryOpen;
         if (loseLoadingImg && ASSETS_DATA.barLoading) loseLoadingImg.src = ASSETS_DATA.barLoading;
         if (menuHeroImg && ASSETS_DATA.homeScreen) menuHeroImg.src = ASSETS_DATA.homeScreen;
         if (mysteryIcon && ASSETS_DATA.mysteryClosed) mysteryIcon.src = ASSETS_DATA.mysteryClosed;
-        if (btnLoseRestartImg) btnLoseRestartImg.src = ASSETS_DATA.btnGreenStart;
+        const blankPillSrc = ASSETS_DATA.btnGreenBlank || ASSETS_DATA.btnGreenStart;
+        if (btnLoseRestartImg) btnLoseRestartImg.src = blankPillSrc;
         if (winWindowImg) winWindowImg.src = ASSETS_DATA.windowHighScore;
-        if (btnWinRestartImg) btnWinRestartImg.src = ASSETS_DATA.btnGreenStart;
-        if (btnResumeImg) btnResumeImg.src = ASSETS_DATA.btnGreenStart;
+        if (btnWinRestartImg) btnWinRestartImg.src = blankPillSrc;
+        if (btnResumeImg) btnResumeImg.src = blankPillSrc;
     }
 
     // Helper: format MM:SS
@@ -671,14 +676,30 @@ $uiWiring = @'
         }
     });
 
+    let timerPenaltyClearId = null;
+    let timerFlashClearId = null;
     window.addEventListener('timerpenalty', (e) => {
         const { text } = e.detail;
         if (timerPenaltyBadge) {
+            if (timerPenaltyClearId) clearTimeout(timerPenaltyClearId);
             timerPenaltyBadge.textContent = text;
             timerPenaltyBadge.classList.remove('pulse');
             void timerPenaltyBadge.offsetWidth;
             timerPenaltyBadge.classList.add('pulse');
-            setTimeout(() => timerPenaltyBadge.classList.remove('pulse'), 900);
+            timerPenaltyClearId = setTimeout(() => {
+                timerPenaltyBadge.classList.remove('pulse');
+                timerPenaltyClearId = null;
+            }, 900);
+        }
+        if (hudTimerWrap) {
+            if (timerFlashClearId) clearTimeout(timerFlashClearId);
+            hudTimerWrap.classList.remove('timer-flash');
+            void hudTimerWrap.offsetWidth;
+            hudTimerWrap.classList.add('timer-flash');
+            timerFlashClearId = setTimeout(() => {
+                hudTimerWrap.classList.remove('timer-flash');
+                timerFlashClearId = null;
+            }, 340);
         }
     });
 
@@ -1038,6 +1059,7 @@ $uiWiring = @'
         if (hudHeartWrap) hudHeartWrap.className = 'hud-side-lives';
         if (hudHeartImg && typeof ASSETS_DATA !== 'undefined') hudHeartImg.src = ASSETS_DATA.healthBarFull || ASSETS_DATA.heartClean;
         if (hudTimerVal) hudTimerVal.textContent = '1:30';
+        if (hudTimerWrap) hudTimerWrap.classList.remove('timer-flash');
         if (timerPenaltyBadge) timerPenaltyBadge.classList.remove('pulse');
 
         clearScreenSplashes();

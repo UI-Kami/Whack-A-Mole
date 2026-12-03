@@ -106,6 +106,7 @@ export class MoleSpawner {
         this.speedFactor = 2.5;
         this.pacingCurve = computePacingCurve(0, 0);
         this.onMissThrow = null;
+        this.onNormalMiss = null;
         this.isScreenSplashActive = null;
         this.isGameplayInputLocked = null;
 
@@ -281,6 +282,9 @@ export class MoleSpawner {
                 hole.mole.canReleaseMissBall = (throwingHole) => this.isHoleInThrowBounds(throwingHole);
                 hole.mole.onMissThrow = (missedHole) => {
                     if (this.onMissThrow) this.onMissThrow(missedHole);
+                };
+                hole.mole.onNormalMiss = (missedHole) => {
+                    if (this.onNormalMiss) this.onNormalMiss(missedHole);
                 };
                 this.holes.push(hole);
             }
