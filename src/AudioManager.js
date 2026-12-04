@@ -26,6 +26,10 @@ export class AudioManager {
         this.throwVoiceLoading = false;
         this.throwVoiceEl = null;
         this.lastThrowVoiceInfo = null;
+
+        // Suppress BGM during intro/loading until actual gameplay begins
+        this.bgmAllowed = false;
+        this.audioElementsPrimed = false;
     }
 
     init() {
@@ -52,9 +56,20 @@ export class AudioManager {
             this.initialized = true;
             this.createNoiseBuffers();
             this.preloadThrowVoice();
-            this.startBackgroundMusic();
+            if (this.bgmAllowed) {
+                this.startBackgroundMusic();
+            }
         } catch (e) {
             console.warn("Web Audio API not supported or blocked", e);
+        }
+    }
+
+    enableBackgroundMusic() {
+        this.bgmAllowed = true;
+        if (!this.initialized) {
+            this.init();
+        } else if (!this.bgmPlaying && this.ctx) {
+            this.startBackgroundMusic();
         }
     }
 
@@ -81,9 +96,36 @@ export class AudioManager {
     resume() {
         if (!this.initialized) {
             this.init();
-        } else if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume();
         }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            return this.ctx.resume().catch(() => {});
+        }
+        return Promise.resolve();
+    }
+
+    primeIntroAudioElements() {
+        if (this.audioElementsPrimed) return;
+        this.audioElementsPrimed = true;
+        const el = this.throwVoiceEl;
+        if (!el) return;
+        try {
+            const prevMuted = el.muted;
+            el.muted = true;
+            const p = el.play();
+            if (p && typeof p.then === 'function') {
+                p.then(() => {
+                    try { el.pause(); } catch (e) {}
+                    try { el.currentTime = 0; } catch (e) {}
+                    el.muted = prevMuted;
+                }).catch(() => {
+                    el.muted = prevMuted;
+                });
+            } else {
+                try { el.pause(); } catch (e) {}
+                try { el.currentTime = 0; } catch (e) {}
+                el.muted = prevMuted;
+            }
+        } catch (e) {}
     }
 
     setMuted(muted) {
@@ -133,9 +175,36 @@ export class AudioManager {
     }
 
     preloadThrowVoice() {
-        if (!this.ctx || this.throwVoiceBuffer || this.throwVoiceLoading) return;
         const src = this.resolveClipSrc('mazaaqThrowAudio');
         if (!src) return;
+        const rate = (this.config && this.config.THROW_VOICE_RATE) || 1.68;
+        // Pre-load embedded "Mazaaq tha! Hehehe!" HTMLAudioElement with preload = 'auto' & 1.68 pitch
+        if (typeof Audio !== 'undefined') {
+            try {
+                if (!this.throwVoiceEl) {
+                    const el = new Audio(src);
+                    el.preload = 'auto';
+                    el.defaultPlaybackRate = rate;
+                    el.playbackRate = rate;
+                    el.preservesPitch = false;
+                    el.mozPreservesPitch = false;
+                    el.webkitPreservesPitch = false;
+                    if (typeof el.load === 'function') el.load();
+                    this.throwVoiceEl = el;
+                } else if (this.throwVoiceEl.src !== src) {
+                    this.throwVoiceEl.src = src;
+                    this.throwVoiceEl.preload = 'auto';
+                    this.throwVoiceEl.defaultPlaybackRate = rate;
+                    this.throwVoiceEl.playbackRate = rate;
+                    this.throwVoiceEl.preservesPitch = false;
+                    this.throwVoiceEl.mozPreservesPitch = false;
+                    this.throwVoiceEl.webkitPreservesPitch = false;
+                    if (typeof this.throwVoiceEl.load === 'function') this.throwVoiceEl.load();
+                }
+            } catch (e) {}
+        }
+
+        if (!this.ctx || this.throwVoiceBuffer || this.throwVoiceLoading) return;
         this.throwVoiceLoading = true;
 
         const decodeBuf = (arrBuf) => {
@@ -263,8 +332,9 @@ export class AudioManager {
         return source;
     }
 
-    playMazaaqThrowVoice(rate = null) {
+    playMazaaqThaVoice(rate = null, onAutoplayBlocked = null, onPlaybackStarted = null) {
         const targetRate = Math.max(0.8, Math.min(2.2, Number(rate) || (this.config && this.config.THROW_VOICE_RATE) || 1.68));
+        this.lastThrowVoiceBlocked = false;
         if (this.isMuted) {
             this.lastThrowVoiceInfo = { played: false, reason: 'muted', playbackRate: targetRate };
             return null;
@@ -286,12 +356,17 @@ export class AudioManager {
                         cartoonDsp: true,
                         timestamp: performance.now()
                     };
+                    if (typeof onPlaybackStarted === 'function') onPlaybackStarted(this.lastThrowVoiceInfo);
                     return source;
                 }
             } catch (e) {}
         }
 
-        // Fallback: Embedded HTMLAudioElement with preservesPitch = false & high playbackRate
+        // Dual-engine fallback when ctx.state !== 'running': simultaneously attempt ctx.resume() + HTMLAudioElement.play()
+        if (this.initialized && this.ctx && this.ctx.state !== 'running') {
+            this.resume();
+        }
+
         const src = this.resolveClipSrc('mazaaqThrowAudio');
         if (src) {
             let audio = this.throwVoiceEl;
@@ -312,7 +387,7 @@ export class AudioManager {
             audio.muted = false;
             audio.volume = Math.min(1.0, Math.max(0.0, (this.config && this.config.SFX_VOLUME) ?? 0.9));
 
-            this.lastThrowVoiceInfo = {
+            const voiceInfo = {
                 played: true,
                 method: 'audio',
                 playbackRate: audio.playbackRate,
@@ -320,16 +395,59 @@ export class AudioManager {
                 cartoonDsp: false,
                 timestamp: performance.now()
             };
+            this.lastThrowVoiceInfo = voiceInfo;
 
             try {
                 const p = audio.play();
-                if (p && typeof p.catch === 'function') {
-                    p.catch(() => {
-                        this.playMazaaqThrowSynthFallback(targetRate);
+                if (p && typeof p.then === 'function') {
+                    p.then(() => {
+                        this.lastThrowVoiceBlocked = false;
+                        voiceInfo.played = true;
+                        if (typeof onPlaybackStarted === 'function') onPlaybackStarted(voiceInfo);
+                    }).catch((err) => {
+                        this.lastThrowVoiceBlocked = true;
+                        voiceInfo.played = false;
+                        voiceInfo.reason = (err && err.name) ? err.name : 'blocked';
+                        if (this.ctx && this.ctx.state === 'running' && this.throwVoiceBuffer) {
+                            const srcNode = this.playThrowBufferCartoon(targetRate);
+                            if (srcNode) {
+                                this.lastThrowVoiceBlocked = false;
+                                voiceInfo.played = true;
+                                voiceInfo.method = 'webaudio';
+                                voiceInfo.cartoonDsp = true;
+                                delete voiceInfo.reason;
+                                if (typeof onPlaybackStarted === 'function') onPlaybackStarted(voiceInfo);
+                                return;
+                            }
+                        }
+                        if (this.ctx && this.ctx.state === 'running') {
+                            this.playMazaaqThrowSynthFallback(targetRate);
+                            this.lastThrowVoiceBlocked = false;
+                            voiceInfo.played = true;
+                            voiceInfo.method = 'synth';
+                            delete voiceInfo.reason;
+                            if (typeof onPlaybackStarted === 'function') onPlaybackStarted(voiceInfo);
+                        } else if (typeof onAutoplayBlocked === 'function') {
+                            onAutoplayBlocked(err);
+                        }
                     });
+                } else {
+                    if (typeof onPlaybackStarted === 'function') onPlaybackStarted(voiceInfo);
                 }
             } catch (e) {
-                this.playMazaaqThrowSynthFallback(targetRate);
+                this.lastThrowVoiceBlocked = true;
+                voiceInfo.played = false;
+                voiceInfo.reason = (e && e.name) ? e.name : 'blocked';
+                if (this.ctx && this.ctx.state === 'running') {
+                    this.playMazaaqThrowSynthFallback(targetRate);
+                    this.lastThrowVoiceBlocked = false;
+                    voiceInfo.played = true;
+                    voiceInfo.method = 'synth';
+                    delete voiceInfo.reason;
+                    if (typeof onPlaybackStarted === 'function') onPlaybackStarted(voiceInfo);
+                } else if (typeof onAutoplayBlocked === 'function') {
+                    onAutoplayBlocked(e);
+                }
             }
             return audio;
         }
@@ -343,7 +461,12 @@ export class AudioManager {
             cartoonDsp: true,
             timestamp: performance.now()
         };
+        if (typeof onPlaybackStarted === 'function') onPlaybackStarted(this.lastThrowVoiceInfo);
         return null;
+    }
+
+    playMazaaqThrowVoice(rate = null) {
+        return this.playMazaaqThaVoice(rate);
     }
 
     stopClip() {
@@ -949,7 +1072,11 @@ export class AudioManager {
         });
     }
 
-    // --- SFX: Game Restart / Revive Chime ---
+    // --- SFX: Game Start / Restart / Revive Chime ---
+    playGameStart() {
+        return this.playGameRestart();
+    }
+
     playGameRestart() {
         if (!this.initialized || this.isMuted) return;
         this.resume();

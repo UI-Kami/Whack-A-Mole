@@ -416,8 +416,9 @@ export class GameManager {
             return;
         }
         // Play cartoon pitch-shifted "Mazaaq tha! Hehehe!" voiceover every time a character executes a throw
-        if (this.audioManager && this.audioManager.playMazaaqThrowVoice) {
-            this.audioManager.playMazaaqThrowVoice(this.config.THROW_VOICE_RATE || 1.68);
+        if (this.audioManager && (this.audioManager.playMazaaqThaVoice || this.audioManager.playMazaaqThrowVoice)) {
+            const fn = this.audioManager.playMazaaqThaVoice || this.audioManager.playMazaaqThrowVoice;
+            fn.call(this.audioManager, this.config.THROW_VOICE_RATE || 1.68);
         }
         // Release cleanly from character's front throwing hand position over hole rim
         const startX = hole ? (hole.screenX - hole.radiusX * 0.56) : (this.config.VIEWPORT_WIDTH * 0.5);
@@ -697,6 +698,7 @@ export class GameManager {
         if (this.audioManager) {
             if (this.audioManager.stopClip) this.audioManager.stopClip();
             this.audioManager.resume();
+            if (this.audioManager.enableBackgroundMusic) this.audioManager.enableBackgroundMusic();
             this.audioManager.playGameStart();
         }
 
@@ -1053,6 +1055,7 @@ export class GameManager {
 
         if (this.audioManager) {
             if (this.audioManager.stopClip) this.audioManager.stopClip();
+            if (this.audioManager.enableBackgroundMusic) this.audioManager.enableBackgroundMusic();
             this.audioManager.playGameRestart();
         }
 
