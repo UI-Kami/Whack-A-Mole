@@ -100,29 +100,17 @@ $middleHtml = @'
         <!-- Gameplay Miss Screen-Splash Impact Layer (Above Canvas, Below Top HUD) -->
         <div id="screen-splash-layer" class="screen-splash-layer" aria-hidden="true"></div>
 
-        <!-- Stage 0 Intro Screen: Continuously Looping Muted "Ha HA HA" Video -> Single 6-Frame Peek -> Central PLAY -->
-        <div id="intro-splash-screen" class="intro-splash-screen" role="dialog" aria-modal="true" aria-label="Mazaaq Tha Intro">
-            <div id="intro-bubble-stage" class="intro-bubble-stage" aria-hidden="true">
-                <video id="intro-bubble-video" class="intro-bubble-video" muted playsinline autoplay loop preload="auto"></video>
-            </div>
-            <div id="intro-peek-wrap" class="intro-peek-wrap" aria-hidden="true">
-                <img id="intro-peek-img" class="intro-peek-img" src="" alt="Mazaaq Tha Peek" />
-            </div>
-            <button id="btn-intro-play" class="btn-pixel-nav btn-pixel-labeled intro-play-btn" style="display:none;" title="PLAY" aria-label="PLAY">
-                <img id="btn-intro-play-img" class="btn-pixel-nav-img intro-play-img" src="" alt="PLAY" />
-                <span class="btn-pixel-label intro-play-label font-en">PLAY</span>
-            </button>
-        </div>
-
-        <!-- Startup Loading Screen (Glitch Background + Logo + Segmented Bar -> Start Menu) -->
-        <div id="loading-screen" class="startup-screen" role="status" aria-label="Loading Mazaaq Tha" style="display:none;">
+        <!-- Main Screen (Pixel-Glitch Background + Logo + PLAY Button + Tagline -> Starts Game on Click) -->
+        <div id="loading-screen" class="startup-screen" role="dialog" aria-modal="true" aria-label="Mazaaq Tha Main Screen" style="display:flex; opacity:1;">
             <img id="loading-glitch-a" class="loading-glitch-layer" src="" alt="" aria-hidden="true" />
             <img id="loading-glitch-b" class="loading-glitch-layer" src="" alt="" aria-hidden="true" />
             <div class="loading-content">
                 <img id="loading-logo-img" class="loading-logo-img" src="" alt="Mazaaq Tha" />
                 <div class="loading-progress-zone">
-                    <div class="loading-title font-en">Loading...</div>
-                    <div id="loading-bar-track" class="loading-bar-track" aria-hidden="true"></div>
+                    <button id="btn-main-play" class="btn-pixel-nav btn-pixel-labeled main-play-btn" title="PLAY" aria-label="PLAY">
+                        <img id="btn-main-play-img" class="btn-pixel-nav-img main-play-img" src="" alt="PLAY" />
+                        <span class="btn-pixel-label main-play-label font-en">PLAY</span>
+                    </button>
                     <div class="loading-tagline font-en">
                         <div class="loading-tagline-head font-en">SIDE EFFECTS MAY INCLUDE:</div>
                         <div class="loading-tagline-sub font-en">laughing along when you shouldn't.</div>
@@ -258,19 +246,12 @@ $uiWiring = @'
     const mysteryIcon = document.getElementById('mystery-icon');
     const hurtOverlay = document.getElementById('hurt-overlay');
 
-    const introSplashScreen = document.getElementById('intro-splash-screen');
-    const introBubbleStage = document.getElementById('intro-bubble-stage');
-    const introBubbleVideo = document.getElementById('intro-bubble-video');
-    const introPeekWrap = document.getElementById('intro-peek-wrap');
-    const introPeekImg = document.getElementById('intro-peek-img');
-    const btnIntroPlay = document.getElementById('btn-intro-play');
-    const btnIntroPlayImg = document.getElementById('btn-intro-play-img');
-
     const loadingScreen = document.getElementById('loading-screen');
     const loadingGlitchA = document.getElementById('loading-glitch-a');
     const loadingGlitchB = document.getElementById('loading-glitch-b');
     const loadingLogoImg = document.getElementById('loading-logo-img');
-    const loadingBarTrack = document.getElementById('loading-bar-track');
+    const btnMainPlay = document.getElementById('btn-main-play');
+    const btnMainPlayImg = document.getElementById('btn-main-play-img');
     const screenSplashLayer = document.getElementById('screen-splash-layer');
 
     const cooldownModal = document.getElementById('cooldown-modal');
@@ -331,8 +312,7 @@ $uiWiring = @'
         if (loseLoadingImg && ASSETS_DATA.barLoading) loseLoadingImg.src = ASSETS_DATA.barLoading;
         if (mysteryIcon && ASSETS_DATA.mysteryClosed) mysteryIcon.src = ASSETS_DATA.mysteryClosed;
         const blankPillSrc = ASSETS_DATA.btnGreenBlank || ASSETS_DATA.btnGreenStart;
-        if (btnIntroPlayImg) btnIntroPlayImg.src = blankPillSrc;
-        if (introPeekImg && ASSETS_DATA.introPeek1) introPeekImg.src = ASSETS_DATA.introPeek1;
+        if (btnMainPlayImg) btnMainPlayImg.src = blankPillSrc;
         if (btnLoseRestartImg) btnLoseRestartImg.src = blankPillSrc;
         if (winWindowImg) winWindowImg.src = ASSETS_DATA.windowHighScore;
         if (btnWinRestartImg) btnWinRestartImg.src = blankPillSrc;
@@ -423,42 +403,13 @@ $uiWiring = @'
         modalCloseTimers.set(modal, timerId);
     }
 
-    // Stage 0 Intro Sequence: Continuously Looping Muted "Ha HA HA" Video -> Single 6-Frame Peek -> PLAY
-    const STARTUP_LOADING_SEGMENTS = 18;
+    // Main Pixel-Glitch Screen (#loading-screen) -> Continuous Background Blinking/Glitching until PLAY is Clicked
     const STARTUP_GLITCH_STEP_MS = 145; // 130ms-160ms alternating pixel-grid flips
-    const STARTUP_LOADING_DURATION_MS = 1800;
-    const INTRO_BUBBLE_VIDEO_FALLBACK = 'assets/AnimatedScreen/Pink_speech_bubbles_animating_text_d6e592ab.mp4';
-    let introActive = true;
-    const introTimers = [];
     let startupActive = false;
     let startupGlitchTimer = null;
-    let startupRafId = null;
     const startupTimers = [];
     let docAudioUnlockAttached = false;
-    let pendingIntroVoice = false;
-    let introVoicePlayed = false;
-    let introPlayHandled = false;
-
-    function enforceIntroVideoMuted(v) {
-        if (!v) return;
-        v.muted = true;
-        v.defaultMuted = true;
-        v.volume = 0;
-        v.loop = true;
-        v.setAttribute('loop', '');
-        v.setAttribute('muted', '');
-        v.setAttribute('playsinline', '');
-    }
-
-    if (introBubbleVideo) {
-        enforceIntroVideoMuted(introBubbleVideo);
-        introBubbleVideo.src = (typeof ASSETS_DATA !== 'undefined' && ASSETS_DATA.introBubbleVideo)
-            ? ASSETS_DATA.introBubbleVideo
-            : INTRO_BUBBLE_VIDEO_FALLBACK;
-        ['loadedmetadata', 'play', 'playing', 'volumechange'].forEach((evName) => {
-            introBubbleVideo.addEventListener(evName, () => enforceIntroVideoMuted(introBubbleVideo));
-        });
-    }
+    let mainPlayHandled = false;
 
     window.playMazaaqThaVoice = (rate, onAutoplayBlocked = null, onPlaybackStarted = null) => (
         (game && game.audioManager && (game.audioManager.playMazaaqThaVoice || game.audioManager.playMazaaqThrowVoice))
@@ -466,7 +417,7 @@ $uiWiring = @'
             : null
     );
 
-    function resumeIntroAudioContext() {
+    function resumeStartupAudioContext() {
         if (game && game.audioManager) {
             if (!game.audioManager.initialized) game.audioManager.init();
             if (game.audioManager.preloadThrowVoice) game.audioManager.preloadThrowVoice();
@@ -476,41 +427,6 @@ $uiWiring = @'
         return Promise.resolve();
     }
 
-    function markIntroVoiceStarted() {
-        introVoicePlayed = true;
-        pendingIntroVoice = false;
-        if (window.__introState) {
-            window.__introState.introVoicePlayed = true;
-            window.__introState.pendingIntroVoice = false;
-        }
-    }
-
-    function playIntroMazaaqThaVoice() {
-        if (introVoicePlayed) return;
-        const rate = (CONFIG && CONFIG.THROW_VOICE_RATE) || 1.68;
-        const resumeP = resumeIntroAudioContext();
-        if (game && game.audioManager && game.audioManager.ctx && game.audioManager.ctx.state === 'running') {
-            window.playMazaaqThaVoice(rate, null, markIntroVoiceStarted);
-            markIntroVoiceStarted();
-            return;
-        }
-        let fired = false;
-        const fireNow = () => {
-            if (fired || introVoicePlayed) return;
-            fired = true;
-            window.playMazaaqThaVoice(rate, null, markIntroVoiceStarted);
-            markIntroVoiceStarted();
-        };
-        const safetyTimer = setTimeout(fireNow, 45);
-        resumeP.then(() => {
-            clearTimeout(safetyTimer);
-            fireNow();
-        }).catch(() => {
-            clearTimeout(safetyTimer);
-            fireNow();
-        });
-    }
-
     function attachGlobalAudioUnlockListener() {
         if (docAudioUnlockAttached) return;
         docAudioUnlockAttached = true;
@@ -518,7 +434,7 @@ $uiWiring = @'
         const onFirstGesture = () => {
             unlockEvents.forEach(t => window.removeEventListener(t, onFirstGesture, true));
             docAudioUnlockAttached = false;
-            const resumeP = resumeIntroAudioContext();
+            const resumeP = resumeStartupAudioContext();
             if (resumeP && typeof resumeP.catch === 'function') resumeP.catch(() => {});
         };
         unlockEvents.forEach((ev) => {
@@ -529,217 +445,24 @@ $uiWiring = @'
         });
     }
 
-    window.__introState = {
-        phase: 'idle',
-        videoPlaying: false,
-        videoEnded: false,
-        peekFrame: 0,
-        peekFramesHistory: [],
-        frame5VoiceTriggered: false,
-        animationCompleteVoicePlayed: false,
-        introVoicePlayed: false,
-        pendingIntroVoice: false,
-        playButtonVisible: false,
+    window.__startupState = {
+        screenVisible: true,
+        glitchRunning: false,
         playClicked: false,
-        bgmWasOffDuringIntro: true
+        mainVoicePlayed: false,
+        gameStarted: false,
+        bgmWasOffOnMain: true
     };
-
-    function clearIntroTimers() {
-        while (introTimers.length > 0) {
-            clearTimeout(introTimers.pop());
-        }
-    }
-
-    function finishIntroSequence(startLoading = false) {
-        if (!introActive && !startLoading) return;
-        introActive = false;
-        clearIntroTimers();
-
-        if (introBubbleVideo) {
-            enforceIntroVideoMuted(introBubbleVideo);
-            try { introBubbleVideo.pause(); } catch (e) {}
-            window.__introState.videoPlaying = false;
-        }
-        if (!startLoading) {
-            pendingIntroVoice = false;
-            window.__introState.pendingIntroVoice = false;
-        }
-
-        if (introSplashScreen) {
-            if (startLoading) {
-                introSplashScreen.classList.add('fade-out');
-                setTimeout(() => {
-                    if (introSplashScreen) {
-                        introSplashScreen.style.display = 'none';
-                        introSplashScreen.classList.remove('fade-out');
-                    }
-                }, 280);
-            } else {
-                introSplashScreen.classList.remove('fade-out');
-                introSplashScreen.style.display = 'none';
-            }
-        }
-        if (startLoading) {
-            startLoadingScreenSequence();
-        }
-    }
-
-    function setIntroPeekFrame(frameNum) {
-        if (!introPeekWrap || !introPeekImg || typeof ASSETS_DATA === 'undefined') return;
-        const src = ASSETS_DATA[`introPeek${frameNum}`];
-        if (!src) return;
-
-        introPeekImg.src = src;
-        introPeekWrap.classList.add('visible');
-        introPeekWrap.classList.toggle('frame-5-burst', frameNum === 5);
-        introPeekWrap.classList.toggle('frame-6-hold', frameNum === 6);
-        window.__introState.peekFrame = frameNum;
-        window.__introState.peekFramesHistory.push(frameNum);
-    }
-
-    function completeIntroPeekAnimation() {
-        if (!introActive) return;
-        // Reveal PLAY on Frame 6 completion; "Mazaaq tha!" plays only when the player clicks/touches PLAY
-        showIntroPlayButton();
-    }
-
-    function showIntroPlayButton() {
-        if (!btnIntroPlay || !introActive) return;
-        btnIntroPlay.style.display = 'inline-block';
-        btnIntroPlay.classList.remove('pop-in');
-        void btnIntroPlay.offsetWidth;
-        btnIntroPlay.classList.add('pop-in');
-        window.__introState.playButtonVisible = true;
-        window.__introState.phase = 'ready';
-    }
-
-    function startIntroSequence() {
-        introActive = true;
-        pendingIntroVoice = false;
-        introVoicePlayed = false;
-        introPlayHandled = false;
-        clearIntroTimers();
-        if (introPeekWrap) {
-            introPeekWrap.classList.remove('visible', 'frame-5-burst', 'frame-6-hold');
-        }
-        if (btnIntroPlay) {
-            btnIntroPlay.style.display = 'none';
-            btnIntroPlay.classList.remove('pop-in');
-        }
-        if (introSplashScreen) {
-            introSplashScreen.classList.remove('fade-out');
-            introSplashScreen.style.display = 'flex';
-        }
-        if (loadingScreen) {
-            loadingScreen.classList.remove('fade-out');
-            loadingScreen.style.display = 'none';
-        }
-
-        window.__introState.phase = 'video';
-        window.__introState.videoPlaying = false;
-        window.__introState.videoEnded = false;
-        window.__introState.peekFrame = 0;
-        window.__introState.peekFramesHistory = [];
-        window.__introState.frame5VoiceTriggered = false;
-        window.__introState.animationCompleteVoicePlayed = false;
-        window.__introState.introVoicePlayed = false;
-        window.__introState.pendingIntroVoice = false;
-        window.__introState.playButtonVisible = false;
-        window.__introState.playClicked = false;
-
-        // Pre-decode AudioBuffer, pre-load throwVoiceEl, attempt Web Audio resume, & silently unlock on any gesture during video
-        attachGlobalAudioUnlockListener();
-        if (game && game.audioManager) {
-            game.audioManager.bgmAllowed = false;
-            if (game.audioManager.stopBackgroundMusic) game.audioManager.stopBackgroundMusic();
-            resumeIntroAudioContext();
-            window.__introState.bgmWasOffDuringIntro = !game.audioManager.bgmPlaying;
-        }
-
-        // Step A: Play exact unmodified Ha HA HA video in a silent continuous loop until PLAY is clicked
-        if (introBubbleVideo) {
-            enforceIntroVideoMuted(introBubbleVideo);
-            introBubbleVideo.loop = true;
-            introBubbleVideo.setAttribute('loop', '');
-            try { introBubbleVideo.currentTime = 0; } catch (e) {}
-            const playRes = introBubbleVideo.play();
-            window.__introState.videoPlaying = true;
-            if (playRes && typeof playRes.catch === 'function') {
-                playRes.catch(() => {
-                    window.__introState.videoPlaying = !introBubbleVideo.paused;
-                });
-            }
-        }
-
-        // Step B: 6-frame right-side-up bottom-peeking character rising during final ~1.2s of video (~3.1s -> ~4.3s)
-        const peekSteps = [
-            { t: 3100, frame: 1 }, // Hands gripping bottom edge
-            { t: 3340, frame: 2 }, // Lime-green head dome rising
-            { t: 3580, frame: 3 }, // Eyes glancing sideways
-            { t: 3820, frame: 4 }, // Wide eyes looking straight
-            { t: 4060, frame: 5 }, // Bursting laugh with blue tears + open "مذاق تھا" mouth
-            { t: 4300, frame: 6 }  // Settle into final laughing pose -> completeIntroPeekAnimation()!
-        ];
-        for (let i = 0; i < peekSteps.length; i++) {
-            const ps = peekSteps[i];
-            introTimers.push(setTimeout(() => {
-                if (!introActive) return;
-                window.__introState.phase = 'peek';
-                setIntroPeekFrame(ps.frame);
-                if (ps.frame === 6) {
-                    completeIntroPeekAnimation();
-                }
-            }, ps.t));
-        }
-    }
-
-    function triggerIntroPlayAction() {
-        if (introPlayHandled) return;
-        introPlayHandled = true;
-        window.__introState.playClicked = true;
-        playIntroMazaaqThaVoice();
-        finishIntroSequence(true);
-    }
-
-    if (btnIntroPlay) {
-        btnIntroPlay.addEventListener('pointerdown', () => resumeIntroAudioContext(), { passive: true });
-        btnIntroPlay.addEventListener('touchstart', () => resumeIntroAudioContext(), { passive: true });
-        btnIntroPlay.addEventListener('touchend', () => triggerIntroPlayAction(), { passive: true });
-        btnIntroPlay.addEventListener('click', () => triggerIntroPlayAction());
-    }
 
     function clearStartupTimers() {
         if (startupGlitchTimer) {
             clearInterval(startupGlitchTimer);
             startupGlitchTimer = null;
         }
-        if (startupRafId) {
-            cancelAnimationFrame(startupRafId);
-            startupRafId = null;
-        }
         while (startupTimers.length > 0) {
             clearTimeout(startupTimers.pop());
         }
-    }
-
-    function initStartupLoadingSegments() {
-        if (!loadingBarTrack) return;
-        loadingBarTrack.innerHTML = '';
-        for (let i = 0; i < STARTUP_LOADING_SEGMENTS; i++) {
-            const seg = document.createElement('div');
-            seg.className = 'loading-bar-seg';
-            loadingBarTrack.appendChild(seg);
-        }
-    }
-
-    function setStartupLoadingProgress(fraction) {
-        if (!loadingBarTrack) return;
-        const clamped = Math.max(0, Math.min(1, fraction));
-        const filledCount = Math.round(clamped * STARTUP_LOADING_SEGMENTS);
-        const segs = loadingBarTrack.children;
-        for (let i = 0; i < segs.length; i++) {
-            segs[i].classList.toggle('filled', i < filledCount);
-        }
+        window.__startupState.glitchRunning = false;
     }
 
     function finishStartupSequence(suppressAutoStart = false) {
@@ -751,21 +474,32 @@ $uiWiring = @'
             loadingScreen.style.display = 'none';
             loadingScreen.style.opacity = '';
         }
+        window.__startupState.screenVisible = false;
         if (!suppressAutoStart && game && typeof game.startGame === 'function') {
+            window.__startupState.gameStarted = true;
             game.startGame();
         }
     }
 
-    function startLoadingScreenSequence() {
+    function startMainScreenSequence() {
         startupActive = true;
+        mainPlayHandled = false;
         clearStartupTimers();
-        initStartupLoadingSegments();
-        setStartupLoadingProgress(0);
 
         if (loadingScreen) {
             loadingScreen.classList.remove('fade-out');
             loadingScreen.style.display = 'flex';
             loadingScreen.style.opacity = '1';
+        }
+        window.__startupState.screenVisible = true;
+        window.__startupState.playClicked = false;
+        window.__startupState.mainVoicePlayed = false;
+        window.__startupState.gameStarted = false;
+
+        if (game && game.audioManager) {
+            game.audioManager.bgmAllowed = false;
+            if (game.audioManager.stopBackgroundMusic) game.audioManager.stopBackgroundMusic();
+            window.__startupState.bgmWasOffOnMain = !game.audioManager.bgmPlaying;
         }
 
         if (loadingGlitchA && loadingGlitchB) {
@@ -796,41 +530,90 @@ $uiWiring = @'
                 glitchTick++;
                 applyGlitchStep(glitchTick);
             }, STARTUP_GLITCH_STEP_MS);
+            window.__startupState.glitchRunning = true;
         }
-
-        const startTs = performance.now();
-        const tickLoading = (now) => {
-            if (!startupActive) return;
-            const frac = Math.min(1, (now - startTs) / STARTUP_LOADING_DURATION_MS);
-            setStartupLoadingProgress(frac);
-            if (frac < 1) {
-                startupRafId = requestAnimationFrame(tickLoading);
-            } else {
-                startupRafId = null;
-                if (startupGlitchTimer) {
-                    clearInterval(startupGlitchTimer);
-                    startupGlitchTimer = null;
-                }
-                // Transition cleanly from loading screen directly into gameplay (auto-start)
-                if (loadingScreen) loadingScreen.classList.add('fade-out');
-                startupTimers.push(setTimeout(() => finishStartupSequence(false), 320));
-            }
-        };
-        startupRafId = requestAnimationFrame(tickLoading);
     }
 
-    function bootIntroAndAudio() {
-        if (window.__introBooted) return;
-        window.__introBooted = true;
+    function triggerButtonFeedback(btn) {
+        if (!btn) return;
+        const now = performance.now();
+        if (btn._lastBtnPopTs && (now - btn._lastBtnPopTs) < 80) return;
+        btn._lastBtnPopTs = now;
+
+        if (game && game.audioManager && game.audioManager.playUIClick) {
+            game.audioManager.playUIClick();
+        }
+        if (btn._popTimers) {
+            btn._popTimers.forEach(t => clearTimeout(t));
+        }
+        btn.classList.remove('btn-click-pop');
+        btn.classList.add('btn-pressed');
+        const t1 = setTimeout(() => {
+            btn.classList.remove('btn-pressed');
+            btn.classList.add('btn-click-pop');
+        }, 45);
+        const t2 = setTimeout(() => {
+            btn.classList.remove('btn-click-pop');
+        }, 165);
+        btn._popTimers = [t1, t2];
+    }
+
+    document.addEventListener('pointerdown', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (!btn || btn.disabled) return;
+        btn.classList.remove('btn-click-pop');
+        btn.classList.add('btn-pressed');
+    }, true);
+    ['pointerup', 'pointercancel'].forEach((evName) => {
+        document.addEventListener(evName, () => {
+            document.querySelectorAll('button.btn-pressed').forEach(b => b.classList.remove('btn-pressed'));
+        }, true);
+    });
+    document.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (!btn) return;
+        triggerButtonFeedback(btn);
+    });
+
+    function triggerMainPlayAction() {
+        if (mainPlayHandled) return;
+        mainPlayHandled = true;
+        window.__startupState.playClicked = true;
+        triggerButtonFeedback(btnMainPlay);
+
+        // Stop continuous background glitching, unlock AudioContext cleanly (no "Mazaaq tha!" voice on PLAY), then fade into game
+        startupActive = false;
+        clearStartupTimers();
+        resumeStartupAudioContext();
+
+        // Smoothly fade out #loading-screen, then start gameplay
+        if (loadingScreen) {
+            loadingScreen.classList.add('fade-out');
+        }
+        startupTimers.push(setTimeout(() => {
+            finishStartupSequence(false);
+        }, 340));
+    }
+
+    if (btnMainPlay) {
+        btnMainPlay.addEventListener('pointerdown', () => resumeStartupAudioContext(), { passive: true });
+        btnMainPlay.addEventListener('touchstart', () => resumeStartupAudioContext(), { passive: true });
+        btnMainPlay.addEventListener('touchend', () => triggerMainPlayAction(), { passive: true });
+        btnMainPlay.addEventListener('click', () => triggerMainPlayAction());
+    }
+
+    function bootMainScreenAndAudio() {
+        if (window.__startupBooted) return;
+        window.__startupBooted = true;
         attachGlobalAudioUnlockListener();
-        resumeIntroAudioContext();
-        startIntroSequence();
+        resumeStartupAudioContext();
+        startMainScreenSequence();
     }
-    bootIntroAndAudio();
+    bootMainScreenAndAudio();
     if (document.readyState === 'loading') {
         window.addEventListener('DOMContentLoaded', () => {
-            resumeIntroAudioContext();
-            bootIntroAndAudio();
+            resumeStartupAudioContext();
+            bootMainScreenAndAudio();
         }, { once: true });
     }
 
@@ -892,7 +675,6 @@ $uiWiring = @'
         spawnScreenSplash(e && e.detail ? e.detail : {});
     });
     window.addEventListener('gamestart', () => {
-        finishIntroSequence(false);
         finishStartupSequence(true);
         clearScreenSplashes();
     });

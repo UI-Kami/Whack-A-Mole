@@ -892,22 +892,45 @@ export class AudioManager {
         osc.stop(t + 0.1);
     }
 
-    // --- SFX: UI Click ---
+    // --- SFX: UI Button Click Pop ---
     playUIClick() {
-        if (!this.initialized || this.isMuted) return;
-        this.resume();
-        const t = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(650, t);
-        osc.frequency.exponentialRampToValueAtTime(950, t + 0.04);
-        gain.gain.setValueAtTime(0.2, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-        osc.connect(gain);
-        gain.connect(this.sfxGain);
-        osc.start(t);
-        osc.stop(t + 0.05);
+        if (!this.initialized) this.init();
+        if (!this.ctx || this.isMuted) {
+            this.lastUIClickInfo = { played: false, reason: this.isMuted ? 'muted' : 'no-ctx', timestamp: performance.now() };
+            return this.lastUIClickInfo;
+        }
+        const resumeP = this.resume();
+        const firePop = () => {
+            if (!this.ctx || this.isMuted) return;
+            const t = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(360, t);
+            osc.frequency.exponentialRampToValueAtTime(920, t + 0.042);
+            gain.gain.setValueAtTime(0.001, t);
+            gain.gain.linearRampToValueAtTime(0.32, t + 0.005);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.062);
+            osc.connect(gain);
+            gain.connect(this.sfxGain);
+            osc.start(t);
+            osc.stop(t + 0.068);
+        };
+        if (this.ctx.state === 'running') {
+            firePop();
+        } else if (resumeP && typeof resumeP.then === 'function') {
+            resumeP.then(() => {
+                if (this.ctx && this.ctx.state === 'running') firePop();
+            }).catch(() => {});
+        } else {
+            firePop();
+        }
+        this.lastUIClickInfo = {
+            played: true,
+            sound: 'pop',
+            timestamp: performance.now()
+        };
+        return this.lastUIClickInfo;
     }
 
     // --- SFX: Massive Red Mole Explosion Blast (Point 5) ---
