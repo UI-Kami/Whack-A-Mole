@@ -409,6 +409,7 @@ $uiWiring = @'
     let startupGlitchTimer = null;
     const startupTimers = [];
     let docAudioUnlockAttached = false;
+    let mainVoicePlayed = false;
     let mainPlayHandled = false;
 
     window.playMazaaqThaVoice = (rate, onAutoplayBlocked = null, onPlaybackStarted = null) => (
@@ -425,6 +426,39 @@ $uiWiring = @'
             return (res && typeof res.then === 'function') ? res : Promise.resolve();
         }
         return Promise.resolve();
+    }
+
+    function markMainVoiceStarted() {
+        mainVoicePlayed = true;
+        if (window.__startupState) {
+            window.__startupState.mainVoicePlayed = true;
+        }
+    }
+
+    function playMainMazaaqThaVoice() {
+        if (mainVoicePlayed) return;
+        const rate = (CONFIG && CONFIG.THROW_VOICE_RATE) || 1.68;
+        const resumeP = resumeStartupAudioContext();
+        if (game && game.audioManager && game.audioManager.ctx && game.audioManager.ctx.state === 'running') {
+            window.playMazaaqThaVoice(rate, null, markMainVoiceStarted);
+            markMainVoiceStarted();
+            return;
+        }
+        let fired = false;
+        const fireNow = () => {
+            if (fired || mainVoicePlayed) return;
+            fired = true;
+            window.playMazaaqThaVoice(rate, null, markMainVoiceStarted);
+            markMainVoiceStarted();
+        };
+        const safetyTimer = setTimeout(fireNow, 45);
+        resumeP.then(() => {
+            clearTimeout(safetyTimer);
+            fireNow();
+        }).catch(() => {
+            clearTimeout(safetyTimer);
+            fireNow();
+        });
     }
 
     function attachGlobalAudioUnlockListener() {
@@ -483,6 +517,7 @@ $uiWiring = @'
 
     function startMainScreenSequence() {
         startupActive = true;
+        mainVoicePlayed = false;
         mainPlayHandled = false;
         clearStartupTimers();
 
@@ -581,12 +616,12 @@ $uiWiring = @'
         window.__startupState.playClicked = true;
         triggerButtonFeedback(btnMainPlay);
 
-        // Stop continuous background glitching, unlock AudioContext cleanly (no "Mazaaq tha!" voice on PLAY), then fade into game
+        // Stop continuous background glitching, unlock AudioContext, and play exact "Mazaaq tha!" clip (tts-aai-rogelio-24000.wav)
         startupActive = false;
         clearStartupTimers();
-        resumeStartupAudioContext();
+        playMainMazaaqThaVoice();
 
-        // Smoothly fade out #loading-screen, then start gameplay
+        // Smoothly fade out #loading-screen, then start gameplay without cutting off the voiceover
         if (loadingScreen) {
             loadingScreen.classList.add('fade-out');
         }
